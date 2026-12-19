@@ -1,0 +1,4 @@
+# Smallest useful app: Deployment, Service, Actuator probes and metrics.
+image:
+  repository: ghcr.io/chrisdalsgaard/my-app
+  tag: "1.0.0"

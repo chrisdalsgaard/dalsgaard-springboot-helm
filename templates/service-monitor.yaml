@@ -1,15 +1,17 @@
+{{- if .Values.metrics.enabled }}
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
   name: {{ .Release.Name }}
   namespace: {{ .Release.Namespace }}
   labels:
-    release: monitoring   # must match kube-prometheus-stack's serviceMonitorSelector
+    {{- toYaml .Values.metrics.labels | nindent 4 }}
 spec:
   selector:
     matchLabels:
       app: {{ .Release.Name }}
   endpoints:
     - port: management
-      path: {{ .Values.actuator.metricsPath }}
-      interval: 30s
+      path: {{ .Values.metrics.path }}
+      interval: {{ .Values.metrics.interval }}
+{{- end }}

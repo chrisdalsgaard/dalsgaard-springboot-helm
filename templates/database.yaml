@@ -1,0 +1,36 @@
+{{- if .Values.database.enabled }}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ .Release.Name }}-db
+  namespace: {{ .Release.Namespace }}
+  {{- if .Values.database.protect }}
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+  {{- end }}
+spec:
+  instances: {{ .Values.database.instances }}
+
+  {{- with .Values.database.parameters }}
+  postgresql:
+    parameters:
+      {{- toYaml . | nindent 6 }}
+  {{- end }}
+
+  bootstrap:
+    initdb:
+      database: {{ include "generic.dbName" . }}
+      owner: {{ default (include "generic.dbName" .) .Values.database.owner }}
+
+  storage:
+    {{- with .Values.database.storage.storageClass }}
+    storageClass: {{ . }}
+    {{- end }}
+    size: {{ .Values.database.storage.size }}
+
+  resources:
+    {{- toYaml .Values.database.resources | nindent 4 }}
+
+  monitoring:
+    enablePodMonitor: {{ .Values.database.podMonitor }}
+{{- end }}

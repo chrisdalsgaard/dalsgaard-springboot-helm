@@ -1,33 +1,38 @@
+# ---------------------------------------------------------------------------
+# dalsgaard-springboot-helm: a chart for Spring Boot apps with Actuator.
+# Deployment, Service, probes and Prometheus metrics are on by default;
+# ingress, storage, database and secrets are opt-in. See README.md.
+# ---------------------------------------------------------------------------
+
 image:
-  repository: ""      # required — override per app
+  repository: ""      # required, set per app
   tag: "latest"
   pullPolicy: IfNotPresent
+imagePullSecrets: []  # e.g. [{name: ghcr-pull}] for private registries
 
 replicaCount: 1
+# Default: RollingUpdate, or Recreate when persistence is on (a single-writer
+# volume deadlocks a rolling update). Set to override.
+strategy: {}
 
-resources:
-  requests:
-    cpu: 100m
-    memory: 256Mi
-  limits:
-    cpu: 500m
-    memory: 512Mi
+containerPort: 8080   # port the app listens on
 
-ingress:
-  host: ""                          # required — override per app
-  clusterIssuer: letsencrypt-staging
+service:
+  port: 80
 
-actuator:
+# Actuator management port (management.server.port in the app)
+management:
   port: 8081
-  metricsPath: /actuator/prometheus
 
-externalSecrets:
+# Prometheus scraping through a ServiceMonitor.
+metrics:
   enabled: true
-  vaultPath: ""                     # required if enabled
-  env: []                           # list of {envVar: MY_VAR, vaultField: my_field}
+  path: /actuator/prometheus
+  interval: 30s
+  labels:
+    release: monitoring
 
-env: {}                             # non-secret env vars as key-value map
-
+# Actuator health probes on the management port. Set "path: ''" to disable one.
 probes:
   liveness:
     path: /actuator/health/liveness
@@ -38,13 +43,100 @@ probes:
     initialDelaySeconds: 15
     periodSeconds: 5
 
-# List of services to wait for before the app container starts.
-# Generates one init container per entry using busybox nc.
-# Example:
-#   waitForServices:
-#     - host: myapp-postgresql
-#       port: 5432
-waitForServices: []
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 512Mi
+
+# Plain environment variables
+env: {}
+# Raw Kubernetes entries, e.g. valueFrom
+extraEnv: []
+extraEnvFrom: []
+
+# Files rendered into a ConfigMap and mounted read-only
+configFiles: {}       # {application.yaml: "key: value"}
+configMountPath: /config
+
+podAnnotations: {}
+podSecurityContext: {}        # e.g. {runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000}
+securityContext: {}           # container level
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# Wait for services before the app starts (one busybox init container each)
+waitForServices: []           # [{host: my-db-rw, port: 5432}]
+
+# ---------------------------------------------------------------------------
+# Ingress
+# ---------------------------------------------------------------------------
+ingress:
+  enabled: false
+  host: ""                    # required when enabled
+  type: traefik               # traefik = Certificate + IngressRoute, standard = Ingress with cert-manager annotation
+  clusterIssuer: letsencrypt-staging
+  middlewares:                # traefik only (standard: the first entry is used)
+    - name: default-headers
+      namespace: traefik
+  className: ""               # standard only, empty = cluster default
+  annotations: {}             # standard only
+
+# ---------------------------------------------------------------------------
+# Storage (NFS via the default nfs-client class)
+# ---------------------------------------------------------------------------
+persistence:
+  enabled: false
+  size: 1Gi
+  storageClass: ""            # empty = cluster default (nfs-client)
+  accessMode: ReadWriteOnce
+  mountPath: /data
+  subPath: ""
+  existingClaim: ""           # use a claim you created, skips the PVC below
+  # Keep the volume when the app is pruned or the ArgoCD Application is deleted
+  protect: true
+  # The NFS export keeps real file owners, so a non-root app may not be able to
+  # write to its fresh folder. This init container chowns it first (runs as root).
+  fixPermissions:
+    enabled: false
+    uid: 1000
+    gid: 1000
+
+# ---------------------------------------------------------------------------
+# PostgreSQL via CloudNativePG: Cluster "<release>-db", credentials in the
+# generated secret "<release>-db-app".
+# Injected as SPRING_DATASOURCE_URL (JDBC, no credentials in it),
+# SPRING_DATASOURCE_USERNAME and SPRING_DATASOURCE_PASSWORD, plus
+# DATABASE_HOST, DATABASE_PORT and DATABASE_NAME.
+# ---------------------------------------------------------------------------
+database:
+  enabled: false
+  name: ""                    # default: release name with "-" replaced by "_"
+  owner: ""                   # default: same as name
+  instances: 1
+  storage:
+    storageClass: ""          # empty = cluster default (nfs-client)
+    size: 5Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+  parameters: {}              # extra postgresql.conf settings
+  podMonitor: true
+  # Keep the database when the app is pruned or the ArgoCD Application is deleted
+  protect: true
+
+# ---------------------------------------------------------------------------
+# Secrets from Vault via External Secrets
+# ---------------------------------------------------------------------------
+externalSecrets:
+  enabled: false
+  vaultPath: ""               # required when enabled, e.g. secret/my-app/config
+  env: []                     # list of {envVar: MY_VAR, vaultField: my_field}
 
 autoscaling:
   enabled: false
