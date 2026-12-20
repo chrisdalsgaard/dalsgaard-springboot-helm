@@ -43,8 +43,12 @@ metadata:
   annotations:
     cert-manager.io/cluster-issuer: {{ .Values.ingress.clusterIssuer }}
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
-    {{- with (first .Values.ingress.middlewares) }}
-    traefik.ingress.kubernetes.io/router.middlewares: {{ .namespace }}-{{ .name }}@kubernetescrd
+    {{- $mws := list }}
+    {{- range .Values.ingress.middlewares }}
+    {{- $mws = append $mws (printf "%s-%s@kubernetescrd" .namespace .name) }}
+    {{- end }}
+    {{- with $mws }}
+    traefik.ingress.kubernetes.io/router.middlewares: {{ join "," . | quote }}
     {{- end }}
     {{- with .Values.ingress.annotations }}
     {{- toYaml . | nindent 4 }}

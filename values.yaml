@@ -78,7 +78,7 @@ ingress:
   host: ""                    # required when enabled
   type: traefik               # traefik = Certificate + IngressRoute, standard = Ingress with cert-manager annotation
   clusterIssuer: letsencrypt-staging
-  middlewares:                # traefik only (standard: the first entry is used)
+  middlewares:                # applied in order, for both ingress types (namespace + name of each Traefik Middleware)
     - name: default-headers
       namespace: traefik
   className: ""               # standard only, empty = cluster default
